@@ -11,6 +11,7 @@ pub mod third_party;
 pub mod cargo;
 pub mod psql;
 pub mod grep;
+pub mod cargo_argv;
 
 pub use fs::*;
 pub use net::*;
