@@ -320,6 +320,121 @@ fn shell_words_stay_one_argument() {
 }
 
 #[test]
+fn empty_groups_add_no_argument() {
+    let none: [&str; 0] = [];
+    assert_argv(Cargo::fmt().packages(none), &["fmt"]);
+    assert_argv(Cargo::check().packages(none).features(none), &["check"]);
+    assert_argv(
+        Cargo::test().packages(none).features(none).doc(),
+        &["test", "--doc"],
+    );
+    assert_argv(
+        Cargo::package().packages(none).features(none).list(),
+        &["package", "--list"],
+    );
+    // the separator with no lint is `--` alone, at the end
+    assert_argv(
+        Cargo::clippy().separator().deny(none).all_targets(),
+        &["clippy", "--all-targets", "--"],
+    );
+}
+
+#[test]
+fn every_line_keeps_its_order_whatever_the_setter_order() {
+    assert_eq!(
+        Cargo::check()
+            .tests()
+            .features(["f"])
+            .packages(["p"])
+            .manifest_path("w/Cargo.toml")
+            .argv(),
+        Cargo::check()
+            .manifest_path("w/Cargo.toml")
+            .packages(["p"])
+            .features(["f"])
+            .tests()
+            .argv(),
+    );
+    assert_eq!(
+        Cargo::test()
+            .doc()
+            .packages(["a", "b"])
+            .manifest_path("m")
+            .argv(),
+        Cargo::test()
+            .manifest_path("m")
+            .packages(["a", "b"])
+            .doc()
+            .argv(),
+    );
+    assert_eq!(
+        Cargo::package().list().allow_dirty().packages(["p"]).argv(),
+        Cargo::package().packages(["p"]).allow_dirty().list().argv(),
+    );
+    assert_eq!(
+        Cargo::metadata("1").manifest_path("m").no_deps().argv(),
+        Cargo::metadata("1").no_deps().manifest_path("m").argv(),
+    );
+    // repeated values keep the order they were given in
+    assert_argv(
+        Cargo::fmt().packages(["b", "a"]).packages(["c"]),
+        &["fmt", "-p", "b", "-p", "a", "-p", "c"],
+    );
+}
+
+#[test]
+fn whitespace_is_never_split_or_trimmed() {
+    for value in [" lead", "trail ", "a\tb", "a\nb", "two  spaces"] {
+        assert_argv(
+            Cargo::test().packages([value]).features([value]),
+            &["test", "-p", value, "--features", value],
+        );
+    }
+}
+
+#[test]
+fn paths_go_through_as_given() {
+    let manifest = std::path::PathBuf::from("dir with spaces").join("Cargo.toml");
+    let line = Cargo::check().manifest_path(manifest.clone());
+    assert_eq!(
+        line.argv(),
+        [
+            OsString::from("check"),
+            OsString::from("--manifest-path"),
+            manifest.into_os_string(),
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_values_stay_bytes() {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let raw = OsString::from_vec(b"crate-\xff\xfe/Cargo.toml".to_vec());
+    let line = Cargo::package()
+        .manifest_path(raw.clone())
+        .packages([raw.clone()])
+        .list();
+    let argv = line.argv();
+    assert_eq!(
+        argv,
+        [
+            OsString::from("package"),
+            OsString::from("--manifest-path"),
+            raw.clone(),
+            OsString::from("-p"),
+            raw.clone(),
+            OsString::from("--list"),
+        ]
+    );
+    assert_eq!(argv[2].as_bytes(), b"crate-\xff\xfe/Cargo.toml");
+    let command = line.to_std_command();
+    assert_eq!(command.get_program(), "cargo");
+    assert_eq!(command.get_args().nth(2), Some(raw.as_os_str()));
+    assert_eq!(line.validate(), Ok(()));
+}
+
+#[test]
 fn empty_values_are_refused() {
     assert_eq!(
         Cargo::metadata("").validate().unwrap_err().field(),

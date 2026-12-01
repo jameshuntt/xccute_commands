@@ -47,11 +47,36 @@ argument. Its types are reached by their module path only.
 
 ```rust
 use xccute_commands::cargo_argv::Cargo;
-use xccute_contract::CompositeShellCommand;
+use xccute_contract::{CompositeShellCommand, ValidatedCommand};
 
 let line = Cargo::clippy().all_targets().separator().deny(["warnings"]);
 assert_eq!(line.argv(), ["clippy", "--all-targets", "--", "-D", "warnings"]);
+
+// the program is `cargo`; each value is one argument, spaces and all
+let check = Cargo::check().manifest_path("my crate/Cargo.toml").packages(["a", "b"]);
+let command = check.to_std_command();
+assert_eq!(command.get_program(), "cargo");
+assert_eq!(
+    command.get_args().collect::<Vec<_>>(),
+    ["check", "--manifest-path", "my crate/Cargo.toml", "-p", "a", "-p", "b"]
+);
+
+// an empty value, `-D` without `--`, or `test --doc` beside another target is refused
+assert!(Cargo::check().packages([""]).validate().is_err());
+assert!(Cargo::clippy().deny(["warnings"]).validate().is_err());
+assert!(Cargo::test().doc().lib().validate().is_err());
 ```
+
+The arguments come out in the order the struct declares them, whatever order
+the setters are called in. For fmt, clippy, check, test and package that is
+`--manifest-path`, `-p` per package, `--workspace`, the feature flags, the
+target flags, then clippy's `--` and `-D` per lint last; metadata is
+`--no-deps --format-version V --manifest-path P`. Values are
+`OsString`s and go through unchanged: a path that is not UTF-8 stays its
+bytes, and nothing is split, quoted or trimmed. `metadata` takes its
+`--format-version` value in `Cargo::metadata("1")`. `to_std_command()` does
+not validate; `xccute_contract::ValidatedCompositeShellCommand::to_validated_std_command()`
+validates first and returns the refusal instead of a `Command`.
 
 ## Releasing
 

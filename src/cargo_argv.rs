@@ -16,6 +16,24 @@
 //! cargo package --list
 //! ```
 //!
+//! Arguments come out in the order each struct declares its fields, not the
+//! order the setters are called in. Every value is an `OsString` passed
+//! through unchanged. `validate()` refuses an empty value, `deny` without
+//! `separator`, and `test --doc` beside another target.
+//!
+//! ```
+//! use xccute_commands::cargo_argv::Cargo;
+//! use xccute_contract::{CompositeShellCommand, ValidatedCommand};
+//!
+//! let line = Cargo::test().doc().packages(["my crate"]).manifest_path("w/Cargo.toml");
+//! assert_eq!(
+//!     line.argv(),
+//!     ["test", "--manifest-path", "w/Cargo.toml", "-p", "my crate", "--doc"]
+//! );
+//! assert_eq!(line.validate(), Ok(()));
+//! assert!(Cargo::clippy().deny(["warnings"]).validate().is_err());
+//! ```
+//!
 //! The types live here only, not at the crate root: [`CargoBuilder`](crate::CargoBuilder)
 //! is the shell-string builder and stays as it is.
 
